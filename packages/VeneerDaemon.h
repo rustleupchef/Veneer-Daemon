@@ -50,6 +50,7 @@ typedef struct {
 
 typedef struct {
     const char* channel;
+    int8_t isClient;
     MappedFile flag;
     MappedFile schema;
     MappedFile input;
@@ -60,6 +61,7 @@ typedef struct {
 
 static MappedFiles connectionFiles = {
     .channel = "",
+    .isClient = -1,
     .flag = EMPTY_MAPPED_FILE,
     .schema = EMPTY_MAPPED_FILE,
     .input = EMPTY_MAPPED_FILE,
@@ -207,12 +209,21 @@ void setOutputPointer() {
     connectionFiles.output = mapFile(connectionFiles.channel, "Output", true, false);
 }
 
-void setPointers(const char* channel) {
+void setup(const char* channel, bool isClient) {
     connectionFiles.channel = channel;
+    connectionFiles.isClient = isClient;
+    setPointers();
+}
+
+void setPointers() {
     setFlagPointer();
     setSchemaPointer();
     setInputPointer();
     setOutputPointer();
+}
+
+void cleanup() {
+    unmapPointers();
 }
 
 int unmapPointer(MappedFile mmf) {
@@ -252,9 +263,9 @@ int setFlag(Flag flag) {
     return 0;
 }
 
-int writeData(int isInput, uint8_t type, uint8_t* bytes, size_t size) {
+int writeData(uint8_t type, uint8_t* bytes, size_t size) {
 
-    MappedFile mmf = isInput ? connectionFiles.input : connectionFiles.output;
+    MappedFile mmf = connectionFiles.isClient ? connectionFiles.input : connectionFiles.output;
 
     StreamHeader* header = (StreamHeader*) mmf.map;
     size_t offset = header->offset;
@@ -278,42 +289,42 @@ int writeData(int isInput, uint8_t type, uint8_t* bytes, size_t size) {
     return 0;
 }
 
-int writeBytes(int isInput, uint8_t* bytes, size_t size) {
-    return writeData(isInput, 1, bytes, size * sizeof(uint8_t));
+int writeBytes(uint8_t* bytes, size_t size) {
+    return writeData(1, bytes, size * sizeof(uint8_t));
 }
 
-int writeChars(int isInput, char* chars, size_t size) {
-    return writeData(isInput, 2, (uint8_t *) chars, size * sizeof(char));
+int writeChars(char* chars, size_t size) {
+    return writeData(2, (uint8_t *) chars, size * sizeof(char));
 }
 
-int writeInts(int isInput, int* ints, size_t size) {
-    return writeData(isInput, 3, (uint8_t *) ints, size * sizeof(int));
+int writeInts(int* ints, size_t size) {
+    return writeData(3, (uint8_t *) ints, size * sizeof(int));
 }
 
-int writeLongs(int isInput, int64_t* longs, size_t size) {
-    return writeData(isInput, 4, (uint8_t *) longs, size * sizeof(int64_t));
+int writeLongs(int64_t* longs, size_t size) {
+    return writeData(4, (uint8_t *) longs, size * sizeof(int64_t));
 }
 
-int writeFloats(int isInput, float* floats, size_t size) {
-    return writeData(isInput, 5, (uint8_t *) floats, size * sizeof(float));
+int writeFloats(float* floats, size_t size) {
+    return writeData(5, (uint8_t *) floats, size * sizeof(float));
 }
 
-int writeDoubles(int isInput, double* doubles, size_t size) {
-    return writeData(isInput, 6, (uint8_t *) doubles, size * sizeof(double));
+int writeDoubles(double* doubles, size_t size) {
+    return writeData(6, (uint8_t *) doubles, size * sizeof(double));
 }
 
-int flushWriteStream(int isInput) {
+int flushWriteStream() {
 
     Schema schema = getSchema();
 
-    MappedFile mmf = isInput ? connectionFiles.input : connectionFiles.output;
+    MappedFile mmf = connectionFiles.isClient ? connectionFiles.input : connectionFiles.output;
 
     StreamHeader* header = (StreamHeader*) mmf.map;
     header->offset = sizeof(StreamHeader);
 
     uint8_t* pointer = (uint8_t*) header + sizeof(StreamHeader);
 
-    if (isInput) {
+    if (connectionFiles.isClient) {
         for (int i = 0; i < schema.header->inputByteSize; i++) {
             DataHeader* dataHeader = (DataHeader*) pointer;
             if (dataHeader->type != schema.inputBytes[i]) {
@@ -357,9 +368,9 @@ int flushWriteStream(int isInput) {
     return 0;
 }
 
-int readData(int isInput, uint8_t type, uint8_t* bytes, size_t size) {
+int readData(uint8_t type, uint8_t* bytes, size_t size) {
     
-    MappedFile mmf = isInput ? connectionFiles.input : connectionFiles.output;
+    MappedFile mmf = connectionFiles.isClient ? connectionFiles.output : connectionFiles.input;
 
     StreamHeader* header = (StreamHeader*) mmf.map;
     size_t offset = header->offset;
@@ -384,33 +395,33 @@ int readData(int isInput, uint8_t type, uint8_t* bytes, size_t size) {
     return 0;
 }
 
-int readBytes(int isInput, uint8_t* bytes, size_t size) {
-    return readData(isInput, 1, bytes, size * sizeof(uint8_t));
+int readBytes(uint8_t* bytes, size_t size) {
+    return readData(1, bytes, size * sizeof(uint8_t));
 }
 
-int readChars(int isInput, char* chars, size_t size) {
-    return readData(isInput, 2, (uint8_t*) chars, size * sizeof(char));
+int readChars(char* chars, size_t size) {
+    return readData(2, (uint8_t*) chars, size * sizeof(char));
 }
 
-int readInts(int isInput, int* ints, size_t size) {
-    return readData(isInput, 3, (uint8_t*) ints, size * sizeof(int));
+int readInts(int* ints, size_t size) {
+    return readData(3, (uint8_t*) ints, size * sizeof(int));
 }
 
-int readLongs(int isInput, int64_t* longs, size_t size) {
-    return readData(isInput, 4, (uint8_t*) longs, size * sizeof(int64_t));
+int readLongs(int64_t* longs, size_t size) {
+    return readData(4, (uint8_t*) longs, size * sizeof(int64_t));
 }
 
-int readFloats(int isInput, float* floats, size_t size) {
-    return readData(isInput, 5, (uint8_t*) floats, size * sizeof(float));
+int readFloats(float* floats, size_t size) {
+    return readData(5, (uint8_t*) floats, size * sizeof(float));
 }
 
-int readDoubles(int isInput, double* doubles, size_t size) {
-    return readData(isInput, 6, (uint8_t*) doubles, size * sizeof(double));
+int readDoubles(double* doubles, size_t size) {
+    return readData(6, (uint8_t*) doubles, size * sizeof(double));
 }
 
-int flushReadStream(int isInput) {
+int flushReadStream() {
     
-    MappedFile mmf = isInput ? connectionFiles.input : connectionFiles.output;
+    MappedFile mmf = connectionFiles.isClient ? connectionFiles.output : connectionFiles.input;
 
     StreamHeader* header = (StreamHeader*) mmf.map;
     header->offset = sizeof(StreamHeader);
