@@ -312,16 +312,6 @@ void setSemaphores() {
     setReceiverSemaphore();
 }
 
-void setup(const char* channel, bool isClient) {
-    connectionFiles.channel = channel;
-    connectionFiles.isClient = isClient;
-    connectionFiles.active = true;
-    setPointers();
-    setSemaphores();
-    setFlag(1);
-}
-
-
 void unmapPointer(MappedFile mmf) {
     munmap(mmf.map, mmf.size);
 }
@@ -350,7 +340,6 @@ void closeSemaphores() {
 }
 
 void cleanup() {
-
     sem_t* postSem = connectionFiles.isClient ? connectionFiles.client.sem : connectionFiles.receiver.sem;
     sem_post(postSem);
 
@@ -359,14 +348,30 @@ void cleanup() {
     connectionFiles.active = false;
 }
 
+void setup(const char* channel, bool isClient) {
+    connectionFiles.channel = channel;
+    connectionFiles.isClient = isClient;
+    connectionFiles.active = true;
+    setPointers();
+    setSemaphores();
+    if (!connectionFiles.isClient) {
+        sem_wait(connectionFiles.client.sem);
 
+        if (getFlag() == false) {
+            cleanup();
+            return;
+        }
+    }
+    setFlag(1);
+}
 
 int terminate() {
 
     setFlag(0);
-    if (connectionFiles.isClient)
+    if (connectionFiles.isClient) {
         sem_post(connectionFiles.client.sem);
         sem_wait(connectionFiles.receiver.sem);
+    }
     cleanup();
 }
 
@@ -489,16 +494,6 @@ int flushWriteStream() {
     }
 
     return 0;
-}
-
-int waitForInitialization() {
-    if (!connectionFiles.isClient) {
-        sem_wait(connectionFiles.client.sem);
-
-        if (getFlag() == false) {
-            cleanup();
-        }
-    }
 }
 
 int readData(uint8_t type, uint8_t* bytes, size_t size) {
