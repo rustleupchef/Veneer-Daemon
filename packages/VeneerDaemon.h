@@ -379,28 +379,52 @@ int writeData(uint8_t type, uint8_t* bytes, size_t size) {
     return 0;
 }
 
-int writeBytes(uint8_t* bytes, size_t size) {
-    return writeData(1, bytes, size * sizeof(uint8_t));
+int writeBytes(uint8_t* values, size_t size) {
+    return writeData(1, values, size * sizeof(uint8_t));
 }
 
-int writeChars(char* chars, size_t size) {
-    return writeData(2, (uint8_t *) chars, size * sizeof(char));
+int writeByte(uint8_t value) {
+    return writeBytes(&value, 1);
 }
 
-int writeInts(int* ints, size_t size) {
-    return writeData(3, (uint8_t *) ints, size * sizeof(int));
+int writeChars(char* values, size_t size) {
+    return writeData(2, (uint8_t *) values, size * sizeof(char));
 }
 
-int writeLongs(int64_t* longs, size_t size) {
-    return writeData(4, (uint8_t *) longs, size * sizeof(int64_t));
+int writeChar(char value) {
+    return writeChars(&value, 1);
 }
 
-int writeFloats(float* floats, size_t size) {
-    return writeData(5, (uint8_t *) floats, size * sizeof(float));
+int writeInts(int* values, size_t size) {
+    return writeData(3, (uint8_t *) values, size * sizeof(int));
 }
 
-int writeDoubles(double* doubles, size_t size) {
-    return writeData(6, (uint8_t *) doubles, size * sizeof(double));
+int writeInt(int value) {
+    return writeInts(&value, 1);
+}
+
+int writeLongs(int64_t* values, size_t size) {
+    return writeData(4, (uint8_t *) values, size * sizeof(int64_t));
+}
+
+int writeLong(int64_t value) {
+    return writeLongs(&value, 1);
+}
+
+int writeFloats(float* values, size_t size) {
+    return writeData(5, (uint8_t *) values, size * sizeof(float));
+}
+
+int writeFloat(float value) {
+    return writeFloats(&value, 1);
+}
+
+int writeDoubles(double* values, size_t size) {
+    return writeData(6, (uint8_t *) values, size * sizeof(double));
+}
+
+int writeDouble(double value) {
+    return writeDoubles(&value, 1);
 }
 
 int flushWriteStream() {
