@@ -7,6 +7,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <stdbool.h>
+#include <semaphore.h>
 
 #pragma pack(push, 1)
 typedef struct {
@@ -43,23 +44,35 @@ typedef struct {
 } MappedFile;
 
 typedef struct {
+    sem_t* sem;
+    char filepath[256];
+} Semaphore;
+
+typedef struct {
     const char* channel;
     int8_t isClient;
+    bool active;
     MappedFile flag;
     MappedFile schema;
     MappedFile input;
     MappedFile output;
+    Semaphore client;
+    Semaphore receiver;
 } ConnectionContext;
 
 #define EMPTY_MAPPED_FILE {.map = MAP_FAILED, .size = 0}
+#define EMPTY_SEMAPHORE {.sem = SEM_FAILED, .filepath = ""}
 
 static ConnectionContext connectionFiles = {
     .channel = "",
     .isClient = -1,
+    .active = true,
     .flag = EMPTY_MAPPED_FILE,
     .schema = EMPTY_MAPPED_FILE,
     .input = EMPTY_MAPPED_FILE,
-    .output = EMPTY_MAPPED_FILE
+    .output = EMPTY_MAPPED_FILE,
+    .client = EMPTY_SEMAPHORE,
+    .receiver = EMPTY_SEMAPHORE
 };
 
 Schema getSchema () {
@@ -146,10 +159,14 @@ MappedFile mapFile(const char* channel, const char* file, int isIO, int isInput)
         return mmf;
     }
 
-
     size_t size;
     if (isIO) {
         size = getMappedFileSize(getSchema(), isInput);
+        if (ftruncate(fd, size) == -1) {
+            perror("Failed to resize file");
+            close(fd);
+            return mmf;
+        }
     } else {
         struct stat sb;
         if (fstat(fd, &sb) == -1) {
@@ -165,6 +182,11 @@ MappedFile mapFile(const char* channel, const char* file, int isIO, int isInput)
         perror("Failure to map file");
         close(fd);
         return mmf;
+    }
+
+    if (isIO) {
+        StreamHeader* header = (StreamHeader*) map;
+        header->offset = sizeof(header);
     }
 
     mmf.map = map;
@@ -203,12 +225,6 @@ void setOutputPointer() {
     connectionFiles.output = mapFile(connectionFiles.channel, "Output", true, false);
 }
 
-void setup(const char* channel, bool isClient) {
-    connectionFiles.channel = channel;
-    connectionFiles.isClient = isClient;
-    setPointers();
-}
-
 void setPointers() {
     setFlagPointer();
     setSchemaPointer();
@@ -216,21 +232,103 @@ void setPointers() {
     setOutputPointer();
 }
 
+Semaphore openSemaphore(const char* name) {
+    Semaphore semaphore = EMPTY_SEMAPHORE;
+    snprintf(semaphore.filepath, sizeof(semaphore.filepath), "/dev/shm/%s/%s_sem", connectionFiles.channel, name);
+
+    bool isNew = (access(semaphore.filepath, F_OK) != 0);
+
+    int fd = open(semaphore.filepath, O_CREAT | O_RDWR, 0666);
+    if (fd == -1) {
+        perror("Failed to open semaphore file");
+        return semaphore;
+    }
+
+    if (ftruncate(fd, sizeof(sem_t)) == -1) {
+        perror("Failed to resize semaphore file");
+        close(fd);
+        return semaphore;
+    }
+
+    void* map = mmap(NULL, sizeof(sem_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+
+    if (map == MAP_FAILED) {
+        perror("Failed to map semaphore");
+        return semaphore;
+    }
+
+    sem_t* sem = (sem_t*)map;
+
+    if (isNew) {
+        if (sem_init(sem, 1, 0) == -1) {
+            perror("Failed to init semaphore");
+            munmap(map, sizeof(sem_t));
+            return semaphore;
+        }
+    }
+
+    semaphore.sem = sem;
+    return semaphore;
+}
+
+void setClientSemaphore() {
+    if (connectionFiles.client.sem != SEM_FAILED) {
+        return;
+    }
+    connectionFiles.client = openSemaphore("client");
+}
+
+void setReceiverSemaphore() {
+    if (connectionFiles.receiver.sem != SEM_FAILED) {
+        return;
+    }
+    connectionFiles.receiver = openSemaphore("receiver");
+}
+
+void setSemaphores() {
+    setClientSemaphore();
+    setReceiverSemaphore();
+}
+
+void setup(const char* channel, bool isClient) {
+    connectionFiles.channel = channel;
+    connectionFiles.isClient = isClient;
+    setPointers();
+    setSemaphores();
+}
+
+
+void unmapPointer(MappedFile mmf) {
+    munmap(mmf.map, mmf.size);
+}
+
+void unmapPointers() {
+    unmapPointer(connectionFiles.flag);
+    unmapPointer(connectionFiles.schema);
+    unmapPointer(connectionFiles.input);
+    unmapPointer(connectionFiles.output);   
+}
+
+void closeSemaphore(Semaphore semaphore) {
+    if (semaphore.sem == NULL) {
+        return;
+    }
+    if (connectionFiles.isClient) {
+        sem_destroy(semaphore.sem);
+        unlink(semaphore.filepath);
+    }
+    munmap(semaphore.sem, sizeof(sem_t));
+}
+
+void closeSemaphores() {
+    closeSemaphore(connectionFiles.client);
+    closeSemaphore(connectionFiles.receiver);
+}
+
 void cleanup() {
     unmapPointers();
-}
-
-int unmapPointer(MappedFile mmf) {
-    return munmap(mmf.map, mmf.size);
-}
-
-int unmapPointers() {
-    int tally = 0;
-    tally += unmapPointer(connectionFiles.flag);
-    tally += unmapPointer(connectionFiles.schema);
-    tally += unmapPointer(connectionFiles.input);
-    tally += unmapPointer(connectionFiles.output);
-    return tally < 0 ? -1 : 0;   
+    closeSemaphores();
 }
 
 int getFlag() {
@@ -320,6 +418,8 @@ int flushWriteStream() {
         for (int i = 0; i < schema.header->inputByteSize; i++) {
             DataHeader* dataHeader = (DataHeader*) pointer;
             if (dataHeader->type != schema.inputBytes[i]) {
+                printf("%d\n", i);
+                printf("%u\t%u\n", dataHeader->type, schema.inputBytes[i]);
                 perror("Data Types do not match");
                 return -1;
             }
@@ -357,7 +457,26 @@ int flushWriteStream() {
         }
     }
 
+    sem_t* postSem = connectionFiles.isClient ? connectionFiles.client.sem : connectionFiles.receiver.sem;
+    sem_t* waitSem = connectionFiles.isClient ? connectionFiles.receiver.sem : connectionFiles.client.sem;
+    sem_post(postSem);
+    sem_wait(waitSem);
+
+    if (getFlag() == false) {
+        cleanup();
+    }
+
     return 0;
+}
+
+int waitForInitialization() {
+    if (!connectionFiles.isClient) {
+        sem_wait(connectionFiles.client.sem);
+
+        if (getFlag() == false) {
+            cleanup();
+        }
+    }
 }
 
 int readData(uint8_t type, uint8_t* bytes, size_t size) {
