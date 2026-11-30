@@ -511,28 +511,64 @@ int readData(uint8_t type, uint8_t* bytes, size_t size) {
     return 0;
 }
 
-int readBytes(uint8_t* bytes, size_t size) {
-    return readData(1, bytes, size * sizeof(uint8_t));
+int readBytes(uint8_t* values, size_t size) {
+    return readData(1, values, size * sizeof(uint8_t));
 }
 
-int readChars(char* chars, size_t size) {
-    return readData(2, (uint8_t*) chars, size * sizeof(char));
+uint8_t readByte() {
+    uint8_t value;
+    readBytes(&value, 1);
+    return value;
 }
 
-int readInts(int* ints, size_t size) {
-    return readData(3, (uint8_t*) ints, size * sizeof(int));
+int readChars(char* values, size_t size) {
+    return readData(2, (uint8_t*) values, size * sizeof(char));
 }
 
-int readLongs(int64_t* longs, size_t size) {
-    return readData(4, (uint8_t*) longs, size * sizeof(int64_t));
+char readChar() {
+    char value;
+    readChars(&value, 1);
+    return value;
 }
 
-int readFloats(float* floats, size_t size) {
-    return readData(5, (uint8_t*) floats, size * sizeof(float));
+int readInts(int* values, size_t size) {
+    return readData(3, (uint8_t*) values, size * sizeof(int));
 }
 
-int readDoubles(double* doubles, size_t size) {
-    return readData(6, (uint8_t*) doubles, size * sizeof(double));
+int readInt() {
+    int value;
+    readInts(&value, 1);
+    return value;
+}
+
+int readLongs(int64_t* values, size_t size) {
+    return readData(4, (uint8_t*) values, size * sizeof(int64_t));
+}
+
+int64_t readLong() {
+    int64_t value;
+    readLongs(&value, 1);
+    return value;
+}
+
+int readFloats(float* values, size_t size) {
+    return readData(5, (uint8_t*) values, size * sizeof(float));
+}
+
+float readFloat() {
+    float value;
+    readFloats(&value, 1);
+    return value;
+}
+
+int readDoubles(double* values, size_t size) {
+    return readData(6, (uint8_t*) values, size * sizeof(double));
+}
+
+double readDouble() {
+    double value;
+    readDoubles(&value, 1);
+    return value;
 }
 
 int flushReadStream() {
