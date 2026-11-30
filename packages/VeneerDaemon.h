@@ -55,11 +55,11 @@ typedef struct {
     MappedFile schema;
     MappedFile input;
     MappedFile output;
-} MappedFiles;
+} ConnectionContext;
 
 #define EMPTY_MAPPED_FILE {.map = MAP_FAILED, .size = 0}
 
-static MappedFiles connectionFiles = {
+static ConnectionContext connectionFiles = {
     .channel = "",
     .isClient = -1,
     .flag = EMPTY_MAPPED_FILE,
