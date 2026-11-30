@@ -413,46 +413,29 @@ int flushWriteStream() {
     header->offset = sizeof(StreamHeader);
 
     uint8_t* pointer = (uint8_t*) header + sizeof(StreamHeader);
+    uint8_t* bytes = connectionFiles.isClient ? schema.inputBytes : schema.outputBytes;
+    int64_t* matrix = connectionFiles.isClient ? schema.inputMatrix : schema.outputMatrix;
+    long matrixRows = connectionFiles.isClient ? schema.header->inputMatrixRows : schema.header->outputMatrixRows;
+    long matrixCols = connectionFiles.isClient ? schema.header->inputMatrixCols : schema.header->outputMatrixCols;
 
-    if (connectionFiles.isClient) {
-        for (int i = 0; i < schema.header->inputByteSize; i++) {
-            DataHeader* dataHeader = (DataHeader*) pointer;
-            if (dataHeader->type != schema.inputBytes[i]) {
-                perror("Data Types do not match");
-                return -1;
-            }
-
-            size_t varCount = 1;
-            for (int j = 0; j < schema.header->inputMatrixCols; j++) {
-                varCount *= schema.inputMatrix[i * schema.header->inputMatrixCols + j];
-            }
-
-            if (dataHeader->size != varCount * getSizeofType(dataHeader->type)) {
-                perror("Size does not match");
-                return -1;
-            }
-
-            pointer += sizeof(DataHeader) + dataHeader->size;
+    for (int i = 0; i < matrixRows; i++) {
+        DataHeader* dataHeader = (DataHeader*) pointer;
+        if (dataHeader->type != bytes[i]) {
+            perror("Data Types do not match");
+            return -1;
         }
-    } else {
-        for (int i = 0; i < schema.header->outputByteSize; i++) {
-            DataHeader* dataHeader = (DataHeader*) pointer;
-            if (dataHeader->type != schema.outputBytes[i]) {
-                return -1;
-            }
 
-            size_t varCount = 1;
-            for (int j = 0; j < schema.header->outputMatrixCols; j++) {
-                varCount *= schema.outputMatrix[i * schema.header->outputMatrixCols + j];
-            }
-
-            if (dataHeader->size != varCount * getSizeofType(dataHeader->type)) {
-                perror("Size does not match");
-                return -1;
-            }
-
-            pointer += sizeof(DataHeader) + dataHeader->size;
+        size_t varCount = 1;
+        for (int j = 0; j < matrixCols; j++) {
+            varCount *= matrix[i * matrixCols + j];
         }
+
+        if (dataHeader->size != varCount * getSizeofType(dataHeader->type)) {
+            perror("Size does not match");
+            return -1;
+        }
+
+        pointer += sizeof(DataHeader) + dataHeader->size;
     }
 
     sem_t* postSem = connectionFiles.isClient ? connectionFiles.client.sem : connectionFiles.receiver.sem;
