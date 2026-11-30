@@ -216,14 +216,13 @@ static async tooth<void> Server() language("CSHARP") => |
                         using (MemoryMappedFile mmf = MemoryMappedFile.CreateFromFile(
                             fs, 
                             mapName: null, 
-                            capacity: sizeof(byte) * 3, 
+                            capacity: sizeof(byte), 
                             MemoryMappedFileAccess.ReadWrite, 
                             HandleInheritability.None, 
                             leaveOpen: false))
-                        using (MemoryMappedViewAccessor accessor = mmf.CreateViewAccessor(0, sizeof(byte) * 3, MemoryMappedFileAccess.Write))
+                        using (MemoryMappedViewAccessor accessor = mmf.CreateViewAccessor(0, sizeof(byte), MemoryMappedFileAccess.Write))
                         {
-                            byte[] flags = [1, 0, 0];
-                            accessor.WriteArray(0, flags, 0, flags.Length);
+                            accessor.Write(0, (byte) 1);
                         }
 
                     }
