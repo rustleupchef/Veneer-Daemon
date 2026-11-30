@@ -232,6 +232,27 @@ void setPointers() {
     setOutputPointer();
 }
 
+int getFlag() {
+
+    if (connectionFiles.channel == NULL) {
+        perror("Pointers have not been set");
+        return -1;
+    }
+    
+    unsigned char *single_byte = (unsigned char *) connectionFiles.flag.map;
+    uint8_t value = single_byte[0];
+    
+    return value;
+}
+
+int setFlag(uint8_t value) {
+    
+    uint8_t* single_byte = (uint8_t*) connectionFiles.flag.map;
+    single_byte[0] = value;
+    
+    return 0;
+}
+
 Semaphore openSemaphore(const char* name) {
     Semaphore semaphore = EMPTY_SEMAPHORE;
     snprintf(semaphore.filepath, sizeof(semaphore.filepath), "/dev/shm/%s/%s_sem", connectionFiles.channel, name);
@@ -294,8 +315,10 @@ void setSemaphores() {
 void setup(const char* channel, bool isClient) {
     connectionFiles.channel = channel;
     connectionFiles.isClient = isClient;
+    connectionFiles.active = true;
     setPointers();
     setSemaphores();
+    setFlag(1);
 }
 
 
@@ -327,30 +350,24 @@ void closeSemaphores() {
 }
 
 void cleanup() {
+
+    sem_t* postSem = connectionFiles.isClient ? connectionFiles.client.sem : connectionFiles.receiver.sem;
+    sem_post(postSem);
+
     unmapPointers();
     closeSemaphores();
+    connectionFiles.active = false;
 }
 
-int getFlag() {
 
-    if (connectionFiles.channel == NULL) {
-        perror("Pointers have not been set");
-        return -1;
-    }
-    setFlagPointer();
 
-    unsigned char *single_byte = (unsigned char *) connectionFiles.flag.map;
-    uint8_t value = single_byte[0];
+int terminate() {
 
-    return value;
-}
-
-int setFlag(uint8_t value) {
-
-    uint8_t* single_byte = (uint8_t*) connectionFiles.flag.map;
-    single_byte[0] = value;
-    
-    return 0;
+    setFlag(0);
+    if (connectionFiles.isClient)
+        sem_post(connectionFiles.client.sem);
+        sem_wait(connectionFiles.receiver.sem);
+    cleanup();
 }
 
 int writeData(uint8_t type, uint8_t* bytes, size_t size) {
