@@ -418,8 +418,6 @@ int flushWriteStream() {
         for (int i = 0; i < schema.header->inputByteSize; i++) {
             DataHeader* dataHeader = (DataHeader*) pointer;
             if (dataHeader->type != schema.inputBytes[i]) {
-                printf("%d\n", i);
-                printf("%u\t%u\n", dataHeader->type, schema.inputBytes[i]);
                 perror("Data Types do not match");
                 return -1;
             }
