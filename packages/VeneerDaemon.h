@@ -29,6 +29,12 @@ typedef struct {
 } Schema;
 
 typedef struct {
+    uint8_t omniFlag;
+    uint8_t clientFlag;
+    uint8_t receiverFlag;
+} Flag;
+
+typedef struct {
     size_t offset;
 } StreamHeader;
 
@@ -222,25 +228,27 @@ int unmapPointers() {
     return tally < 0 ? -1 : 0;   
 }
 
-int getFlag() {
+Flag getFlag() {
+    Flag flag = {-1, -1, -1};
 
     if (connectionFiles.channel == NULL) {
         perror("Pointers have not been set");
-        return -1;
+        
+        return flag;
     }
     setFlagPointer();
 
-    unsigned char *single_byte = (unsigned char *) connectionFiles.flag.map;
-    uint8_t value = single_byte[0];
-
-    return value;
+    flag = ((Flag *) connectionFiles.flag.map)[0];
+    return flag;
 }
 
-int setFlag(uint8_t value) {
+int setFlag(Flag flag) {
 
-    uint8_t* single_byte = (uint8_t*) connectionFiles.flag.map;
-    single_byte[0] = value;
-    
+    Flag* mappedFlag = (Flag *) connectionFiles.flag.map;
+    mappedFlag->omniFlag = flag.omniFlag;
+    mappedFlag->clientFlag = flag.clientFlag;
+    mappedFlag->receiverFlag = flag.receiverFlag;
+
     return 0;
 }
 
