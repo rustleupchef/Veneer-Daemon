@@ -77,6 +77,7 @@ static ConnectionContext connectionFiles = {
 
 Schema getSchema () {
     Schema schema = {NULL, NULL, NULL, NULL, NULL};
+    if (!connectionFiles.active) return schema;
 
     schema.header = (SchemaHeader *) connectionFiles.schema.map;
     
@@ -233,11 +234,7 @@ void setPointers() {
 }
 
 int getFlag() {
-
-    if (connectionFiles.channel == NULL) {
-        perror("Pointers have not been set");
-        return -1;
-    }
+    if (!connectionFiles.active) return -1;
     
     unsigned char *single_byte = (unsigned char *) connectionFiles.flag.map;
     uint8_t value = single_byte[0];
@@ -246,6 +243,7 @@ int getFlag() {
 }
 
 int setFlag(uint8_t value) {
+    if (!connectionFiles.active) return -1;
     
     uint8_t* single_byte = (uint8_t*) connectionFiles.flag.map;
     single_byte[0] = value;
@@ -376,6 +374,7 @@ int terminate() {
 }
 
 int writeData(uint8_t type, uint8_t* bytes, size_t size) {
+    if (!connectionFiles.active) return -1;
 
     MappedFile mmf = connectionFiles.isClient ? connectionFiles.input : connectionFiles.output;
 
@@ -450,6 +449,7 @@ int writeDouble(double value) {
 }
 
 int flushWriteStream() {
+    if (!connectionFiles.active) return -1;
 
     Schema schema = getSchema();
 
@@ -497,6 +497,7 @@ int flushWriteStream() {
 }
 
 int readData(uint8_t type, uint8_t* bytes, size_t size) {
+    if (!connectionFiles.active) return -1;
     
     MappedFile mmf = connectionFiles.isClient ? connectionFiles.output : connectionFiles.input;
 
@@ -584,6 +585,7 @@ double readDouble() {
 }
 
 int flushReadStream() {
+    if (!connectionFiles.active) return -1;
     
     MappedFile mmf = connectionFiles.isClient ? connectionFiles.output : connectionFiles.input;
 
